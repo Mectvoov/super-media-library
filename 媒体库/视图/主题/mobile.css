@@ -1,4 +1,4 @@
-/* Phase 4.0 — Obsidian Mobile homepage geometry only; Klein Spectrum supplies materials. */
+/* Obsidian Mobile layout; Klein Spectrum supplies materials. */
 body.is-mobile .media-library-home .media-home-dashboard {
   padding-block-end: max(12px, env(safe-area-inset-bottom, 0px));
 }
@@ -217,3 +217,143 @@ body.is-mobile .media-library-home .media-library-nav-shell .media-library-nav-l
   font-size: var(--ks-text-micro);
   white-space: nowrap;
 }
+
+/* Phone controls only: desktop and the shared presentation stay unchanged. */
+body.is-mobile.is-phone {
+  --sml-touch-size: 44px;
+}
+
+body.is-mobile.is-phone .media-category-page :is(button, input, select),
+body.is-mobile.is-phone .media-library-nav-shell :is(.media-library-nav-link, .media-library-nav-add),
+body.is-mobile.is-phone .media-search-app :is(button, select),
+body.is-mobile.is-phone .media-library-note :is(.media-progress-step, .media-progress-complete, .media-work-cover-trigger) {
+  min-inline-size: var(--sml-touch-size);
+  min-block-size: var(--sml-touch-size);
+  touch-action: manipulation;
+}
+
+body.is-mobile.is-phone .media-library-note .media-progress-step {
+  /* The frozen base has a 28px !important physical minimum. */
+  min-height: var(--sml-touch-size) !important;
+}
+
+body.is-mobile.is-phone .media-category-page :is(input, select),
+body.is-mobile.is-phone .media-search-app :is(input[type="search"], select),
+body.is-mobile.is-phone .media-library-note :is(.media-progress-number, .callout[data-callout="media-control"] select) {
+  font-size: 16px;
+  min-block-size: var(--sml-touch-size);
+}
+
+body.is-mobile.is-phone .media-search-app .media-search-box {
+  block-size: auto;
+  min-block-size: calc(var(--sml-touch-size) + 4px);
+  grid-template-columns: 20px minmax(0, 1fr) var(--sml-touch-size);
+  gap: 4px;
+  padding-inline: 8px 4px;
+}
+
+body.is-mobile.is-phone .media-search-app .media-search-clear {
+  inline-size: var(--sml-touch-size);
+}
+
+body.is-mobile.is-phone .media-search-app .media-search-secondary-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 8px;
+}
+
+body.is-mobile.is-phone .media-search-app .media-search-secondary-filters select {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+body.is-mobile.is-phone .media-search-app .media-search-favorite {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+body.is-mobile.is-phone .media-library-note .media-progress-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+body.is-mobile.is-phone .media-library-note .media-progress-control {
+  grid-template-columns: var(--sml-touch-size) minmax(0, 1fr) var(--sml-touch-size);
+  grid-template-areas: "minus amount plus" "suffix suffix total" "track track track";
+  gap: 6px;
+}
+
+body.is-mobile.is-phone .media-library-note .media-progress-step:first-child { grid-area: minus; }
+body.is-mobile.is-phone .media-library-note .media-progress-step:not(:first-child) { grid-area: plus; }
+body.is-mobile.is-phone .media-library-note .media-progress-number {
+  grid-area: amount;
+  inline-size: 100%;
+  min-width: 0;
+}
+body.is-mobile.is-phone .media-library-note .media-progress-suffix {
+  grid-area: suffix;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body.is-mobile.is-phone .media-library-note .media-progress-output { grid-area: total; }
+body.is-mobile.is-phone .media-library-note .media-progress-track { grid-area: track; }
+body.is-mobile.is-phone .media-library-note :is(.media-progress-complete, .media-progress-hint) {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+body.is-mobile.is-phone.is-floating-nav .markdown-preview-sizer:has(.media-search-app, .media-work-hero, .media-category-page) {
+  padding-block-end: calc(
+    var(--navbar-height, 52px) +
+    max(var(--navbar-bottom-offset, 0px), env(safe-area-inset-bottom, 0px)) + 12px
+  );
+}
+
+/* Category browsing: keep counts attached to labels and allow narrow panes to wrap. */
+body.is-mobile.is-phone .media-category-page .media-category-filters {
+  gap: 2px 10px;
+  justify-content: space-evenly;
+}
+
+body.is-mobile.is-phone .media-category-page .media-category-tools {
+  flex: 1 1 100%;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+body.is-mobile.is-phone .media-category-page .media-category-search {
+  flex: 1 1 180px;
+  height: calc(var(--sml-touch-size) + 2px);
+}
+
+/* The desktop list uses overlapping grid cells. Stack the copy beside the cover instead. */
+body.is-mobile.is-phone .media-category-gallery.is-list .media-category-card {
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 12px;
+}
+
+body.is-mobile.is-phone .media-category-gallery.is-list .media-category-card-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+body.is-mobile.is-phone .media-category-gallery.is-list .media-category-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+
+body.is-mobile.is-phone .media-category-gallery.is-list :is(.media-category-card-secondary, .media-category-progress) {
+  align-self: stretch;
+  padding: 0;
+  margin: 0;
+}
+
+body.is-mobile.is-phone .media-category-gallery.is-list .media-category-card-status { display: flex; }
+body.is-mobile.is-phone .media-category-gallery.is-list .media-category-progress { display: grid; }

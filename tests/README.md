@@ -136,3 +136,7 @@ PLAYWRIGHT_MODULE=/absolute/path/to/node_modules/playwright \
 ```
 
 省略 `--engine webkit` 使用 Chromium。输出含几何指标和同一批合成数据的前后对照截图。桌面模拟不代替 iOS Obsidian／WKWebView 真机验收。
+
+### 手机控件布局烟雾测试
+
+`node tests/visual/mobile-controls.chrome.js` 使用本机 Chrome（可用 `CHROME_BIN` 覆盖路径）验证手机类别列表的信息分行，以及导航、筛选、排序、搜索及进度控件的尺寸、横向布局、输入字号和浮动底栏预留，并对比窄窗与宽窗桌面布局。它不写入 Obsidian，也不替代 iOS / Android 真机检查。
