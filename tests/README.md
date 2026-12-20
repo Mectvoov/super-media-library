@@ -139,4 +139,4 @@ PLAYWRIGHT_MODULE=/absolute/path/to/node_modules/playwright \
 
 ### 手机控件布局烟雾测试
 
-`node tests/visual/mobile-controls.chrome.js` 使用本机 Chrome（可用 `CHROME_BIN` 覆盖路径）验证手机类别列表的信息分行，以及导航、筛选、排序、搜索及进度控件的尺寸、横向布局、输入字号和浮动底栏预留，并对比窄窗与宽窗桌面布局。它不写入 Obsidian，也不替代 iOS / Android 真机检查。
+`node tests/visual/mobile-controls.chrome.js` 使用本机 Chrome（可用 `CHROME_BIN` 覆盖路径）验证手机与平板的图库触控、进度按钮间距、合集索引窄分栏的列表与详情切换样式、手机类别列表的信息分行，以及导航、筛选、排序、搜索及进度控件的尺寸、横向布局、输入字号和浮动底栏预留，并对比窄窗与宽窗桌面布局。它不写入 Obsidian，也不替代 iOS / Android 真机检查。

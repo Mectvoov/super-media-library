@@ -110,6 +110,7 @@ const navigation = sidebar.createDiv({ cls: "media-collection-index-navigation" 
 const panel = root.createEl("main", { cls: "media-collection-index-panel" });
 
 const compactLayout = viewWin.matchMedia("(max-width: 680px)");
+const isCompact = () => compactLayout.matches || root.classList.contains("is-compact-pane");
 let mobileListScrollTop = 0;
 
 const pageScroller = () => root.closest(".markdown-preview-view, .cm-scroller, .view-content");
@@ -127,7 +128,7 @@ const scrollAppToTop = () => {
 };
 
 const syncMobileVisibility = () => {
-  if (!compactLayout.matches) {
+  if (!isCompact()) {
     sidebar.removeAttribute("aria-hidden");
     panel.removeAttribute("aria-hidden");
     return;
@@ -177,7 +178,7 @@ const renderThumb = (parent, group, cls, members = [], mode = "cover") => {
 };
 
 const selectGroup = group => {
-  const enteringMobileDetail = compactLayout.matches
+  const enteringMobileDetail = isCompact()
     && !root.classList.contains("is-mobile-detail");
   if (enteringMobileDetail) {
     mobileListScrollTop = pageScroller()?.scrollTop || 0;
@@ -185,7 +186,7 @@ const selectGroup = group => {
   selected = group;
   renderNavigation(searchInput.value);
   renderPanel(group);
-  if (compactLayout.matches) {
+  if (isCompact()) {
     root.classList.add("is-mobile-detail");
     syncMobileVisibility();
     scope.requestAnimationFrame(scrollAppToTop);
@@ -429,7 +430,21 @@ const renderPanel = group => {
 };
 
 searchInput.addEventListener("input", () => renderNavigation(searchInput.value));
-scope.addMediaQueryListener(compactLayout, syncMobileVisibility);
+const syncPaneLayout = () => {
+  const width = root.clientWidth;
+  const narrow = !compactLayout.matches && width > 0 && width <= 680;
+  if (narrow) root.classList.add("is-compact-pane");
+  else root.classList.remove("is-compact-pane");
+  syncMobileVisibility();
+};
+scope.addMediaQueryListener(compactLayout, syncPaneLayout);
+if (typeof viewWin.ResizeObserver === "function") {
+  const observer = new viewWin.ResizeObserver(() => {
+    if (!scope.isDisposed()) syncPaneLayout();
+  });
+  observer.observe(root);
+  scope.addObserver(observer);
+}
 renderNavigation();
 renderPanel(selected);
-syncMobileVisibility();
+syncPaneLayout();

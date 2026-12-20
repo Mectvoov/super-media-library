@@ -53,6 +53,28 @@ const controls = `
         <div class="media-category-progress"><span class="media-category-progress-track"></span><span>12 / 24</span></div>
       </div>
     </a></div>
+  </section>
+  <section class="media-work-gallery">
+    <div class="media-gallery-toolbar"><span class="media-gallery-count">120 张 · 12 组</span>
+      <div class="media-gallery-actions"><button class="media-gallery-add">导入图片</button><button class="media-gallery-add">导入图组</button><button class="media-gallery-add">新建图组</button></div></div>
+    <div class="media-gallery-group"><div class="media-gallery-group-header">
+      <span class="media-gallery-group-toggle" role="button">⌄</span>
+      <span class="media-gallery-group-name">2026-11-06 17:52:13 VeryLongUnbrokenGroupNameWithoutSpaces</span>
+      <span class="media-gallery-group-count">120 张</span><div class="media-gallery-group-actions">
+      ${["✓","↗","✎","×"].map(x => '<button class="media-gallery-group-action">'+x+'</button>').join("")}</div></div>
+      <div class="media-gallery-actions"><span>已选 120 张</span>
+      ${["取消全选","移动到…","删除","取消"].map(x => '<button class="media-gallery-add">'+x+'</button>').join("")}</div>
+      <div class="media-gallery-grid"><div class="media-gallery-card"><div class="media-gallery-card-actions">
+      ${["设为封面","移动到…","移除"].map(x => '<button class="media-gallery-action">'+x+'</button>').join("")}</div></div></div>
+    </div>
+  </section>
+  ${["media-review-app","media-health-page","media-work-relations-editor","media-collection-frame","media-collection-index-app","media-experience-detail"].map(cls =>
+    '<section class="'+cls+'"><button class="fixture-action">编辑</button></section>').join("")}
+  <section style="width:min(100%,330px)">
+    <div class="media-collection-index-app is-compact-pane">
+      <aside class="media-collection-index-sidebar">合集</aside>
+      <div class="media-collection-index-panel"><div class="media-collection-index-mobile-back">返回</div>详情</div>
+    </div>
   </section></main>`;
 
 const cases = [];
@@ -63,6 +85,9 @@ for (const width of [393, 1280]) {
   for (const overlay of [false, true]) cases.push({ width, theme: "light", phone: false, overlay });
 }
 
+for (const width of [600, 768, 1024]) {
+  for (const theme of ["light", "dark"]) cases.push({ width, theme, tablet: true, overlay: true });
+}
 const source = value => JSON.stringify(value).replace(/</g, "\\u003c");
 const fixture = `<!doctype html><meta charset="utf-8"><pre id="result"></pre><script>
 (async () => {
@@ -75,7 +100,7 @@ const fixture = `<!doctype html><meta charset="utf-8"><pre id="result"></pre><sc
     frame.srcdoc = '<!doctype html><meta charset="utf-8"><style>' +
       ':root{--font-ui-small:12px;--font-ui-medium:14px}body{margin:0;padding:8px}*{box-sizing:border-box}' +
       base + (c.overlay ? mobile : "") + '</style><body class="theme-' + c.theme +
-      (c.phone ? ' is-mobile is-phone is-floating-nav' : '') + '" data-media-library-theme="' + c.theme + '">' + markup;
+      (c.phone ? ' is-mobile is-phone is-floating-nav' : c.tablet ? ' is-mobile is-tablet is-floating-nav' : '') + '" data-media-library-theme="' + c.theme + '">' + markup;
     document.body.appendChild(frame);
     await loaded;
     const doc = frame.contentDocument, view = frame.contentWindow;
@@ -95,10 +120,21 @@ const fixture = `<!doctype html><meta charset="utf-8"><pre id="result"></pre><sc
         };
       });
     });
+    const steps = targets.filter(t => t.selector === ".media-progress-step");
+    const amount = targets.find(t => t.selector === ".media-progress-number");
+    const separated = steps[0].x + steps[0].width <= amount.x && amount.x + amount.width <= steps[1].x;
     const clearance = parseFloat(view.getComputedStyle(doc.querySelector(".markdown-preview-sizer")).paddingBlockEnd);
     const lines = [...doc.querySelector(".media-category-card-copy").children].map(e => e.getBoundingClientRect());
     const stacked = lines.every((b,i) => b.height > 0 && (!i || b.top >= lines[i-1].bottom));
-    rows.push({ ...c, stacked, targets, clearance, fits: doc.documentElement.scrollWidth <= c.width });
+    const buttons = [...doc.querySelectorAll(".media-work-gallery button,.media-gallery-group-toggle,.fixture-action")];
+    const small = buttons.filter(el => el.offsetWidth < 44 || el.offsetHeight < 44).map(el => el.className);
+    const visible = view.getComputedStyle(doc.querySelector(".media-gallery-card-actions")).opacity === "1";
+    const index = doc.querySelector(".is-compact-pane");
+    const shown = selector => index.querySelector(selector).getClientRects().length > 0;
+    const listOnly = shown("aside") && !shown(".media-collection-index-panel");
+    index.classList.add("is-mobile-detail");
+    const detailOnly = !shown("aside") && shown(".media-collection-index-mobile-back");
+    rows.push({ ...c, separated, listOnly, detailOnly, small, visible, stacked, targets, clearance, fits: doc.documentElement.scrollWidth <= c.width });
     frame.remove();
   }
   document.getElementById("result").textContent = JSON.stringify(rows);
@@ -119,7 +155,16 @@ try {
   assert.ok(output, "Chrome did not return layout measurements");
   const rows = JSON.parse(output[1]);
   assert.equal(rows.length, cases.length);
-  for (const c of rows.filter(x => x.phone)) {
+  for (const c of rows.filter(x => x.overlay)) {
+    assert.ok(c.listOnly && c.detailOnly, c.width + " split-pane list/detail visibility");
+  }
+  for (const c of rows.filter(x => x.tablet || x.phone)) {
+    assert.deepEqual(c.small, [], c.width + " undersized: " + c.small.join(", "));
+    assert.ok(c.visible, c.width + " touch actions hidden");
+    assert.ok(c.fits, c.width + " overflow");
+  }
+  for (const c of rows.filter(x => x.phone || x.tablet)) {
+    assert.ok(c.separated, c.width + " progress controls overlap");
     assert.ok(c.clearance >= 64, "space for the floating Obsidian toolbar");
     assert.ok(c.fits, `${c.width}/${c.theme} has horizontal overflow`);
     for (const target of c.targets) {
@@ -128,14 +173,14 @@ try {
       assert.ok(width >= 44 && height >= 44, `${label}: ${width}×${height}, expected at least 44×44`);
       if (field) assert.ok(fontSize >= 16, `${label}: ${fontSize}px risks iOS input zoom`);
     }
-    assert.ok(c.stacked, "category title, metadata, status and progress must remain visible and separate");
+    if (c.phone) assert.ok(c.stacked, "category title, metadata, status and progress must remain visible and separate");
   }
   for (const width of [393, 1280]) {
-    const [a, b] = rows.filter(x => !x.phone && x.width === width);
+    const [a, b] = rows.filter(x => !x.phone && !x.tablet && x.width === width);
     assert.equal(a.clearance, b.clearance, "overlay changed desktop bottom spacing");
     assert.deepEqual(a.targets, b.targets, "overlay changed desktop controls");
   }
-  console.log("8 phone layouts checked; desktop geometry unchanged at 2 widths.");
+  console.log("8 phone and 6 tablet layouts checked; desktop geometry unchanged at 2 widths.");
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

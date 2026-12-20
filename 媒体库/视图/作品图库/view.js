@@ -487,7 +487,7 @@ const groupOrder = map => Array.from(map.keys()).sort((left, right) => {
 });
 
 // 取一个文本输入（Obsidian 的 window.prompt 在 Electron 里不可用，这里自己开弹窗）。
-const askText = (title, placeholder, initial = "") => new Promise(resolve => {
+const askText = (title, placeholder, initial = "", groups = null) => new Promise(resolve => {
   const ModalClass = obsidian.Modal;
   if (typeof ModalClass !== "function" || scope.isDisposed()) {
     resolve(null);
@@ -495,11 +495,16 @@ const askText = (title, placeholder, initial = "") => new Promise(resolve => {
   }
   const modal = new ModalClass(app);
   modal.titleEl.setText(title);
-  const input = modal.contentEl.createEl("input", {
+  const input = groups ? modal.contentEl.createEl("select", {
+    cls: "media-gallery-name-input", attr: { "aria-label": title }
+  }) : modal.contentEl.createEl("input", {
     type: "text",
     cls: "media-gallery-name-input",
     attr: { placeholder },
   });
+  if (groups) {
+    for (const group of groups) input.createEl("option", { text: groupLabel(group), value: group });
+  }
   input.value = initial;
   const row = modal.contentEl.createDiv({ cls: "media-gallery-name-actions" });
   const cancel = row.createEl("button", { text: "取消" });
@@ -521,7 +526,7 @@ const askText = (title, placeholder, initial = "") => new Promise(resolve => {
   cancel.addEventListener("click", () => finish(null));
   confirm.addEventListener("click", () => finish(input.value));
   input.addEventListener("keydown", event => {
-    if (event.key === "Enter") finish(input.value);
+    if (!groups && event.key === "Enter") finish(input.value);
     else if (event.key === "Escape") finish(null);
   });
   modal.onClose = () => {
@@ -571,6 +576,143 @@ const removeImage = async path => {
   await app.vault.delete(file, true);
 };
 
+const changeImages = async (items, group) => {
+  const changes = new Map();
+  try {
+    await runSerialized(async () => {
+      const note = app.vault.getAbstractFileByPath(currentWorkPath);
+      if (!note || scope.isDisposed()) return;
+      for (const [path, file] of items) {
+        if (scope.isDisposed()) break;
+        if (!file || file.children || app.vault.getAbstractFileByPath(path) !== file) continue;
+        try {
+          if (group === null) {
+            await app.fileManager.trashFile(file);
+            changes.set(path, "");
+          } else {
+            if (!group || groupOf(path) === group || !scanGroupFolders().includes(group)) continue;
+            const dest = uniquePath(`${workFolder}/${group}`, file.extension, file.basename, null);
+            await app.fileManager.renameFile(file, dest);
+            changes.set(path, dest);
+          }
+        } catch (error) {
+          console.error("图库操作失败", path, error);
+          break;
+        }
+      }
+      if (changes.size) await app.fileManager.processFrontMatter(note, fm => {
+        fm.gallery = scanGallery().map(item => `[[${item}]]`);
+        for (const [path, dest] of changes) {
+          if (fm.cover === `[[${path}]]`) fm.cover = dest ? `[[${dest}]]` : "";
+        }
+      });
+      const skipped = items.length - changes.size;
+      showNotice(`已${group === null ? "删除" : "移动"} ${changes.size} 张${skipped ? "，未处理 " + skipped + " 张" : ""}。`);
+    });
+  } catch (error) {
+    console.error("图库同步失败", error);
+    showNotice(`已处理 ${changes.size} 张，操作未完成，请检查图库和封面。`);
+  } finally {
+    if (changes.size) notifyPeerPanes();
+  }
+};
+
+const moveImage = (path, file, group) => changeImages([[path, file]], group);
+
+const selected = new Map();
+let choosing = null;
+let busy = false;
+const selectionPaths = () => galleryLinks.filter(path => groupOf(path) === choosing);
+const bar = viewDoc.createElement("div");
+bar.className = "media-gallery-actions";
+bar.style.marginBottom = "8px";
+bar.style.flexWrap = "wrap";
+const summary = bar.createSpan();
+summary.setAttr("role", "status");
+const action = text => bar.createEl("button", { cls: "media-gallery-add is-secondary", text });
+const all = action("全选");
+const move = action("移动到…");
+const trash = action("删除");
+const cancel = action("取消");
+const selectionIcon = (button, name) => {
+  if (typeof obsidian.setIcon !== "function") return;
+  const icon = button.createSpan();
+  icon.setAttr("aria-hidden", "true");
+  obsidian.setIcon(icon, name);
+  button.prepend(icon);
+};
+selectionIcon(move, "folder-input");
+selectionIcon(trash, "trash-2");
+selectionIcon(cancel, "x");
+const updateSelection = () => {
+  bar.style.display = choosing ? "flex" : "none";
+  summary.setText(`已选 ${selected.size} 张`);
+  const full = selected.size > 0 && selected.size === selectionPaths().length;
+  all.setText(full ? "取消全选" : "全选");
+  selectionIcon(all, full ? "square" : "square-check");
+  move.disabled = trash.disabled = busy || !selected.size;
+  all.disabled = cancel.disabled = busy;
+};
+const setChoosing = value => {
+  if (busy) return;
+  choosing = value;
+  if (value && collapsedGroups.delete(value)) saveCollapsed();
+  selected.clear();
+  render();
+};
+cancel.addEventListener("click", () => setChoosing(null));
+const toggleAll = () => {
+  const paths = selectionPaths();
+  const clear = selected.size === paths.length;
+  selected.clear();
+  if (!clear) for (const path of paths) {
+    const file = app.vault.getAbstractFileByPath(path);
+    if (file) selected.set(path, file);
+  }
+  render();
+};
+all.addEventListener("click", toggleAll);
+
+const applySelection = async deleting => {
+  if (busy || !selected.size) return;
+  const items = [...selected];
+  busy = true;
+  updateSelection();
+  try {
+    let group = null;
+    if (deleting) {
+      const confirmed = await new Promise(resolve => {
+        const modal = new obsidian.Modal(app);
+        modal.titleEl.setText(`删除选中的 ${items.length} 张图片？`);
+        modal.contentEl.createEl("p", { text: "将删除实际附件，其他笔记中的引用也可能失效。" });
+        const row = modal.contentEl.createDiv({ cls: "media-gallery-name-actions" });
+        row.createEl("button", { text: "取消" }).onclick = () => modal.close();
+        row.createEl("button", { text: "确认删除", cls: "mod-warning" }).onclick = () => {
+          resolve(true);
+          modal.close();
+        };
+        modal.onClose = () => resolve(false);
+        modal.open();
+      });
+      if (!confirmed) return;
+    } else {
+      const groups = scanGroupFolders().filter(g => items.some(([path]) => groupOf(path) !== g)).sort().reverse();
+      if (!groups.length) return showNotice("请先新建另一个图组。");
+      group = await askText(`移动 ${items.length} 张图片到图组`, "", groups[0], groups);
+      if (!group) return;
+    }
+    if (scope.isDisposed()) return;
+    await changeImages(items, group);
+    choosing = null;
+    selected.clear();
+  } finally {
+    busy = false;
+    if (!scope.isDisposed()) render();
+  }
+};
+move.addEventListener("click", () => applySelection(false));
+trash.addEventListener("click", () => applySelection(true));
+
 const renderCard = (grid, path) => {
   const file = resolveFile(path);
   const card = grid.createDiv({ cls: "media-gallery-card" });
@@ -581,8 +723,37 @@ const renderCard = (grid, path) => {
     image.setAttr("src", app.vault.adapter.getResourcePath(file.path));
     image.setAttr("alt", file.basename);
     image.setAttr("loading", "lazy");
-    image.addEventListener("click", () => {
-      app.workspace.getLeaf("tab").openFile(file);
+    if (groupOf(path) === choosing) {
+      const box = card.createEl("input", { type: "checkbox" });
+      box.setAttr("aria-label", `选择 ${file.name}`);
+      Object.assign(box.style, { position: "absolute", top: "8px", left: "8px", zIndex: "1" });
+      box.style.setProperty("--checkbox-size", "26px");
+      for (const size of ["width", "height", "min-width", "min-height", "max-width", "max-height"]) {
+        box.style.setProperty(size, "var(--checkbox-size)", "important");
+      }
+      Object.assign(box.style, { margin: "0", boxSizing: "border-box", boxShadow: "0 1px 4px #0006" });
+      box.checked = selected.get(path) === file;
+      box.disabled = busy;
+      card.addEventListener("click", event => {
+        if (event.target !== box && !busy) box.click();
+      });
+      box.addEventListener("change", () => {
+        if (busy) { box.checked = selected.has(path); return; }
+        if (box.checked) selected.set(path, file);
+        else selected.delete(path);
+        updateSelection();
+      });
+      return;
+    }
+    image.setAttr("role", "button");
+    image.setAttr("tabindex", "0");
+    image.setAttr("aria-label", `查看原图：${file.name}`);
+    image.addEventListener("click", () => app.workspace.getLeaf("tab").openFile(file));
+    image.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) image.click();
     });
   } else {
     card.createDiv({ cls: "media-gallery-missing", text: "文件缺失" });
@@ -594,6 +765,14 @@ const renderCard = (grid, path) => {
     coverButton.disabled = true;
     await setCover(path);
     if (!scope.isDisposed()) coverButton.disabled = false;
+  });
+  const moveButton = cardActions.createEl("button", { cls: "media-gallery-action", text: "移动到…" });
+  selectionIcon(moveButton, "folder-input");
+  moveButton.addEventListener("click", async () => {
+    const groups = scanGroupFolders().filter(group => group !== groupOf(path)).sort().reverse();
+    if (!groups.length) return showNotice("请先新建另一个图组。");
+    const group = await askText("移动到图组", "", groups[0], groups);
+    if (group && !scope.isDisposed()) await moveImage(path, file, group);
   });
   const removeButton = cardActions.createEl("button", { cls: "media-gallery-action is-danger", text: "移除" });
   removeButton.addEventListener("click", async () => {
@@ -709,6 +888,10 @@ const renderGroup = (group, paths) => {
 
   // 按钮只放图标，省地方；文字放进 tooltip。两个按钮挤在一组，一起贴在右侧。
   const groupActions = groupHeader.createDiv({ cls: "media-gallery-group-actions" });
+  if (choosing === group) {
+    groupActions.style.display = "none";
+    block.appendChild(bar);
+  }
   const iconButton = (parent, icon, label) => {
     const button = parent.createEl("button", { cls: "media-gallery-group-action" });
     button.setAttr("aria-label", label);
@@ -721,6 +904,10 @@ const renderGroup = (group, paths) => {
     }
     return button;
   };
+
+  const selectButton = iconButton(groupActions, "list-checks", "多选");
+  selectButton.disabled = !paths.length || choosing !== null;
+  selectButton.addEventListener("click", () => setChoosing(group));
 
   // 复制这一组的存放位置：只指到组，不列具体图片。
   const linkButton = iconButton(groupActions, "link", "复制这一组的路径");
@@ -760,7 +947,7 @@ const renderGroup = (group, paths) => {
 
   const grid = block.createDiv({ cls: "media-gallery-grid" });
   for (const path of paths) renderCard(grid, path);
-  addTile(grid, group);
+  if (choosing !== group) addTile(grid, group);
 
   const applyCollapsed = () => {
     const isCollapsed = collapsedGroups.has(group);
@@ -825,8 +1012,16 @@ const createEmptyGroup = async () => {
 
 const render = () => {
   if (scope.isDisposed()) return;
+  for (const [path, file] of selected) {
+    if (app.vault.getAbstractFileByPath(path) !== file) selected.delete(path);
+  }
   Array.from(groupsWrap.children).forEach(child => child.remove());
   const map = groupedLinks();
+  if (choosing !== null && !map.has(choosing)) {
+    selected.clear();
+    choosing = null;
+  }
+  updateSelection();
   // 空组在目录里存在但 gallery 里没有图，也要列出来
   for (const group of scanGroupFolders()) if (!map.has(group)) map.set(group, []);
   const totalGroups = map.size;

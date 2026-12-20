@@ -59,28 +59,26 @@ if (!controllers.has(vaultName)) {
 
 controllers.get(vaultName).apply();
 
-// The shared snippet stays frozen. Load the library-owned overlay once per
-// mobile window, independently of the user's snippet settings.
-if (document.body.classList.contains("is-mobile")) {
-  const styleId = "media-library-mobile-layout";
-  const mobileStyles = window.__mediaLibraryMobileStyles
-    || (window.__mediaLibraryMobileStyles = new Map());
-  if (!document.getElementById(styleId) && !mobileStyles.has(vaultName)) {
-    const loading = (async () => {
-      try {
-        const css = await app.vault.adapter.read("媒体库/视图/主题/mobile.css");
-        if (document.getElementById(styleId)) return;
-        const style = document.createElement("style");
-        style.id = styleId;
-        style.textContent = css;
-        document.head.appendChild(style);
-      } catch (error) {
-        console.warn("Unable to load the media library mobile layout.", error);
-      }
-    })().finally(() => mobileStyles.delete(vaultName));
-    mobileStyles.set(vaultName, loading);
+// One overlay per document, including detached panes. Concurrent views share the read.
+const layoutDoc = dv.container?.ownerDocument || document;
+const styleId = "media-library-mobile-layout";
+if (layoutDoc.getElementById && !layoutDoc.getElementById(styleId) && app.vault.adapter?.read) {
+  const pending = window.__mediaLibraryLayoutReads
+    || (window.__mediaLibraryLayoutReads = new WeakMap());
+  if (!pending.has(layoutDoc)) {
+    const load = async () => {
+      const css = await app.vault.adapter.read("媒体库/视图/主题/mobile.css");
+      if (layoutDoc.getElementById(styleId)) return;
+      const style = layoutDoc.createElement("style");
+      style.id = styleId;
+      style.textContent = css;
+      layoutDoc.head.appendChild(style);
+    };
+    pending.set(layoutDoc, load()
+      .catch(error => console.warn("Unable to load the media library layout.", error))
+      .finally(() => pending.delete(layoutDoc)));
   }
-  await mobileStyles.get(vaultName);
+  await pending.get(layoutDoc);
 }
 
 await dv.view("媒体库/视图/类型");
