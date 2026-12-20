@@ -54,6 +54,12 @@ const controls = `
       </div>
     </a></div>
   </section>
+  <div class="media-work-relations-editor">
+    ${["系列（单选）","系列继承 · 自动","直接加入","相关作品（双向）"].map((label,i) =>
+      '<div class="media-work-relation-row"><span class="media-work-relation-label">'+label+'</span>'+
+      '<div class="media-work-relation-values"><span class="media-work-relation-placeholder">未设置</span></div>'+
+      (i === 1 ? '' : '<button class="media-work-relation-action fixture-action">'+(i ? '添加' : '选择')+'</button>')+'</div>').join("")}
+  </div>
   <section class="media-work-gallery">
     <div class="media-gallery-toolbar"><span class="media-gallery-count">120 张 · 12 组</span>
       <div class="media-gallery-actions"><button class="media-gallery-add">导入图片</button><button class="media-gallery-add">导入图组</button><button class="media-gallery-add">新建图组</button></div></div>
@@ -68,7 +74,7 @@ const controls = `
       ${["设为封面","移动到…","移除"].map(x => '<button class="media-gallery-action">'+x+'</button>').join("")}</div></div></div>
     </div>
   </section>
-  ${["media-review-app","media-health-page","media-work-relations-editor","media-collection-frame","media-collection-index-app","media-experience-detail"].map(cls =>
+  ${["media-review-app","media-health-page","media-collection-frame","media-collection-index-app","media-experience-detail"].map(cls =>
     '<section class="'+cls+'"><button class="fixture-action">编辑</button></section>').join("")}
   <section style="width:min(100%,330px)">
     <div class="media-collection-index-app is-compact-pane">
@@ -134,7 +140,15 @@ const fixture = `<!doctype html><meta charset="utf-8"><pre id="result"></pre><sc
     const listOnly = shown("aside") && !shown(".media-collection-index-panel");
     index.classList.add("is-mobile-detail");
     const detailOnly = !shown("aside") && shown(".media-collection-index-mobile-back");
-    rows.push({ ...c, separated, listOnly, detailOnly, small, visible, stacked, targets, clearance, fits: doc.documentElement.scrollWidth <= c.width });
+    const relations = [...doc.querySelectorAll(".media-work-relation-row")];
+    const relationsFit = relations.length === 4 && relations.every(row => {
+      const rect = row.getBoundingClientRect();
+      return [...row.children].every(child => {
+        const box = child.getBoundingClientRect();
+        return box.width > 0 && box.left >= rect.left - 1 && box.right <= rect.right + 1;
+      });
+    });
+    rows.push({ ...c, relationsFit, separated, listOnly, detailOnly, small, visible, stacked, targets, clearance, fits: doc.documentElement.scrollWidth <= c.width });
     frame.remove();
   }
   document.getElementById("result").textContent = JSON.stringify(rows);
@@ -156,6 +170,7 @@ try {
   const rows = JSON.parse(output[1]);
   assert.equal(rows.length, cases.length);
   for (const c of rows.filter(x => x.overlay)) {
+    assert.ok(c.relationsFit, c.width + " relationship labels or buttons outside their rows");
     assert.ok(c.listOnly && c.detailOnly, c.width + " split-pane list/detail visibility");
   }
   for (const c of rows.filter(x => x.tablet || x.phone)) {

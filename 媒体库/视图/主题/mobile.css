@@ -359,6 +359,12 @@ body.is-mobile.is-phone .media-category-gallery.is-list .media-category-card-sta
 body.is-mobile.is-phone .media-category-gallery.is-list .media-category-progress { display: grid; }
 
 /* Shared pane layout. Keep the host workspace and unrelated notes unstyled. */
+/* Inline-size containment removes the intrinsic width used by fit-content. */
+.media-work-relations-editor {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 :is(.media-work-gallery, .media-history-audit-app, .media-experience-detail, .media-health-page,
     .media-work-relations-editor, .media-experience-reflection) {
   container: sml-pane / inline-size;
@@ -553,4 +559,9 @@ body.is-mobile.is-floating-nav .markdown-preview-sizer:has(
   .media-work-gallery .media-gallery-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 222px), 1fr));
   }
+}
+
+body.is-mobile .media-work-relations-editor button.media-work-relation-action {
+  min-width: var(--sml-touch-size) !important;
+  min-height: var(--sml-touch-size) !important;
 }
